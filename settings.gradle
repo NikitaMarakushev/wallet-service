@@ -1,0 +1,6 @@
+rootProject.name = 'wallet-service'
+
+include 'wallet-domain'
+include 'wallet-app'
+include 'wallet-tests'
+include 'jmh-benchmarks'
