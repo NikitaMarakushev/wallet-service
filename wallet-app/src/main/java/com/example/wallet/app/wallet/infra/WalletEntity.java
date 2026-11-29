@@ -29,9 +29,8 @@ public class WalletEntity {
     @Version
     @Column(name = "version", nullable = false)
     private Long version;
-    
-    // Конструкторы
-    protected WalletEntity() {} // Для JPA
+
+    protected WalletEntity() {}
     
     public WalletEntity(UUID id, UUID clientId, Long balanceMinor, String currency) {
         this.id = id;
@@ -42,8 +41,7 @@ public class WalletEntity {
         this.createdAt = Instant.now();
         this.version = 0L;
     }
-    
-    // Getters
+
     public UUID getId() { return id; }
     public UUID getClientId() { return clientId; }
     public Long getBalanceMinor() { return balanceMinor; }
@@ -51,8 +49,7 @@ public class WalletEntity {
     public String getStatus() { return status; }
     public Instant getCreatedAt() { return createdAt; }
     public Long getVersion() { return version; }
-    
-    // Setters для изменения состояния
+
     public void setBalanceMinor(Long balanceMinor) {
         this.balanceMinor = balanceMinor;
     }

@@ -19,24 +19,21 @@ public class WalletService {
     }
     
     public WalletEntity createWallet(UUID clientId, String currencyCode) {
-        // Валидация валюты
         Currency currency;
         try {
             currency = Currency.valueOf(currencyCode.toUpperCase());
         } catch (IllegalArgumentException e) {
             throw new IllegalArgumentException("Invalid currency: " + currencyCode);
         }
-        
-        // Проверка, что у клиента нет кошелька с такой валютой
+
         if (walletRepository.findByClientIdAndCurrency(clientId, currencyCode).isPresent()) {
             throw new IllegalStateException("Wallet already exists for client " + clientId + " and currency " + currencyCode);
         }
-        
-        // Создаем кошелек с нулевым балансом
+
         WalletEntity wallet = new WalletEntity(
             UUID.randomUUID(),
             clientId,
-            0L,  // Начальный баланс 0
+            0L,
             currencyCode
         );
         
