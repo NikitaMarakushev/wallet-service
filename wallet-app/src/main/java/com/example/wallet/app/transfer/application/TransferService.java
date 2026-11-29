@@ -64,6 +64,9 @@ public class TransferService {
         TransferEntity transfer = new TransferEntity(
                 UUID.randomUUID(), sourceId, destId, amountMinor, currency, idempotencyKey
         );
+        transfer.markCompleted();
+
+        transferRepository.save(transfer);
 
         ledgerRepository.save(new LedgerEntryEntity(
                 UUID.randomUUID(), transfer.getId(), actualSource.getId(), "DEBIT", 
@@ -73,9 +76,6 @@ public class TransferService {
                 UUID.randomUUID(), transfer.getId(), actualDest.getId(), "CREDIT", 
                 amountMinor, currency, actualDest.getBalanceMinor()
         ));
-
-        transfer.markCompleted();
-        transferRepository.save(transfer);
         
         return transfer;
     }
