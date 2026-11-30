@@ -54,15 +54,16 @@ class WalletConcurrencyTest {
         List<Future<?>> futures = new ArrayList<>();
 
         for (int i = 0; i < 50; i++) {
+            final int iteration = i;
             futures.add(executor.submit(() -> {
                 try {
-                    transferService.executeTransfer(walletA.getId(), walletB.getId(), 1000L, "RUB", "key-a-" + i);
+                    transferService.executeTransfer(walletA.getId(), walletB.getId(), 1000L, "RUB", "key-a-" + iteration);
                 } catch (Exception ignored) {
                 }
             }));
             futures.add(executor.submit(() -> {
                 try {
-                    transferService.executeTransfer(walletB.getId(), walletA.getId(), 1000L, "RUB", "key-b-" + i);
+                    transferService.executeTransfer(walletB.getId(), walletA.getId(), 1000L, "RUB", "key-b-" + iteration);
                 } catch (Exception ignored) {
                 }
             }));
