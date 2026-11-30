@@ -24,3 +24,12 @@ target/
 
 # Test outputs
 test-output/
+
+# Docker
+*.tar
+.dockerenv
+
+# CI/CD
+.gradle/
+build/
+!gradle/wrapper/gradle-wrapper.jar
