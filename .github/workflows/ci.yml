@@ -25,18 +25,19 @@ jobs:
     - name: Setup Gradle
       uses: gradle/actions/setup-gradle@v3
 
-    - name: Ensure gradlew is executable
-      run: chmod +x gradlew
-
-    - name: Fix Docker socket permissions for Testcontainers
-      run: sudo chmod 666 /var/run/docker.sock
+    - name: Verify Docker is running
+      run: docker info
 
     - name: Build and Test with Gradle
-      run: ./gradlew clean build
+      run: ./gradlew clean build --no-daemon
       env:
+        DOCKER_HOST: unix:///var/run/docker.sock
         TESTCONTAINERS_RYUK_DISABLED: "true"
         TESTCONTAINERS_CHECKS_DISABLE: "true"
-        TESTCONTAINERS_DOCKER_SOCKET_OVERRIDE: /var/run/docker.sock
+
+    - name: Print test failure details
+      if: failure()
+      run: cat wallet-app/build/test-results/test/TEST-*.xml
 
     - name: Upload Test Results
       uses: actions/upload-artifact@v4
