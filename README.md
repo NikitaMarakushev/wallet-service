@@ -49,3 +49,7 @@ curl -X POST http://localhost:8080/api/v1/transfers \
 1) Prometheus: http://localhost:9090
 2) Grafana: http://localhost:3000 (login: admin, password: admin)
 3) Application Metrics: http://localhost:8080/actuator/prometheus
+
+Interactive OpenAPI documentation is available after launching the application:
+- Swagger UI: http://localhost:8080/swagger-ui.html
+- OpenAPI specification: http://localhost:8080/v3/api-docs
