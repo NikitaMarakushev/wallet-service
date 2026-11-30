@@ -1,6 +1,8 @@
 package com.example.wallet.app.concurrency;
 
 import com.example.wallet.app.transfer.application.TransferService;
+import com.example.wallet.app.transfer.infra.LedgerJpaRepository;
+import com.example.wallet.app.transfer.infra.TransferJpaRepository;
 import com.example.wallet.app.wallet.infra.WalletEntity;
 import com.example.wallet.app.wallet.infra.WalletJpaRepository;
 import org.junit.jupiter.api.Test;
@@ -41,12 +43,17 @@ class WalletConcurrencyTest {
     @Autowired
     private TransferService transferService;
 
+    @Autowired
+    private TransferJpaRepository transferRepository;
+
+    @Autowired
+    private LedgerJpaRepository ledgerRepository;
+
     @Test
     void shouldHandleConcurrentTransfersWithoutDeadlocksOrBalanceLoss() throws Exception {
-        UUID clientId = UUID.randomUUID();
-        WalletEntity walletA = new WalletEntity(UUID.randomUUID(), clientId, 100000L, "RUB");
-        WalletEntity walletB = new WalletEntity(UUID.randomUUID(), clientId, 100000L, "RUB");
-        
+        WalletEntity walletA = new WalletEntity(UUID.randomUUID(), UUID.randomUUID(), 100000L, "RUB");
+        WalletEntity walletB = new WalletEntity(UUID.randomUUID(), UUID.randomUUID(), 100000L, "RUB");
+
         walletRepository.save(walletA);
         walletRepository.save(walletB);
 
@@ -55,29 +62,24 @@ class WalletConcurrencyTest {
 
         for (int i = 0; i < 50; i++) {
             final int iteration = i;
-            futures.add(executor.submit(() -> {
-                try {
-                    transferService.executeTransfer(walletA.getId(), walletB.getId(), 1000L, "RUB", "key-a-" + iteration);
-                } catch (Exception ignored) {
-                }
-            }));
-            futures.add(executor.submit(() -> {
-                try {
-                    transferService.executeTransfer(walletB.getId(), walletA.getId(), 1000L, "RUB", "key-b-" + iteration);
-                } catch (Exception ignored) {
-                }
-            }));
+            futures.add(executor.submit(() ->
+                    transferService.executeTransfer(walletA.getId(), walletB.getId(), 1000L, "RUB", "key-a-" + iteration)));
+            futures.add(executor.submit(() ->
+                    transferService.executeTransfer(walletB.getId(), walletA.getId(), 1000L, "RUB", "key-b-" + iteration)));
         }
 
         for (Future<?> future : futures) {
             future.get();
         }
+        executor.shutdown();
 
         WalletEntity finalA = walletRepository.findById(walletA.getId()).orElseThrow();
         WalletEntity finalB = walletRepository.findById(walletB.getId()).orElseThrow();
 
+        assertThat(finalA.getBalanceMinor()).isEqualTo(100000L);
+        assertThat(finalB.getBalanceMinor()).isEqualTo(100000L);
         assertThat(finalA.getBalanceMinor() + finalB.getBalanceMinor()).isEqualTo(200000L);
-        assertThat(finalA.getBalanceMinor()).isGreaterThanOrEqualTo(0L);
-        assertThat(finalB.getBalanceMinor()).isGreaterThanOrEqualTo(0L);
+        assertThat(transferRepository.count()).isEqualTo(100L);
+        assertThat(ledgerRepository.count()).isEqualTo(200L);
     }
 }
