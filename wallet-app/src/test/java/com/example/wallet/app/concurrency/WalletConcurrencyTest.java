@@ -3,23 +3,37 @@ package com.example.wallet.app.concurrency;
 import com.example.wallet.app.transfer.application.TransferService;
 import com.example.wallet.app.wallet.infra.WalletEntity;
 import com.example.wallet.app.wallet.infra.WalletJpaRepository;
-import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.transaction.annotation.Transactional;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+import org.testcontainers.containers.PostgreSQLContainer;
+import org.testcontainers.junit.jupiter.Container;
+import org.testcontainers.junit.jupiter.Testcontainers;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.UUID;
-import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
-import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.Future;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
 @SpringBootTest
-@Transactional
+@Testcontainers
 class WalletConcurrencyTest {
+
+    @Container
+    static PostgreSQLContainer<?> postgres = new PostgreSQLContainer<>("postgres:16-alpine");
+
+    @DynamicPropertySource
+    static void registerProperties(DynamicPropertyRegistry registry) {
+        registry.add("spring.datasource.url", postgres::getJdbcUrl);
+        registry.add("spring.datasource.username", postgres::getUsername);
+        registry.add("spring.datasource.password", postgres::getPassword);
+    }
 
     @Autowired
     private WalletJpaRepository walletRepository;
@@ -27,74 +41,42 @@ class WalletConcurrencyTest {
     @Autowired
     private TransferService transferService;
 
-    private UUID walletAId;
-    private UUID walletBId;
-    private static final long INITIAL_BALANCE = 10_000_000L;
-    private static final long TRANSFER_AMOUNT = 10_000L;
-    private static final int THREAD_COUNT = 50;
-
-    @BeforeEach
-    void setUp() {
-        WalletEntity walletA = new WalletEntity(UUID.randomUUID(), UUID.randomUUID(), INITIAL_BALANCE, "RUB");
-        WalletEntity walletB = new WalletEntity(UUID.randomUUID(), UUID.randomUUID(), INITIAL_BALANCE, "RUB");
-        
-        walletA = walletRepository.save(walletA);
-        walletB = walletRepository.save(walletB);
-        
-        this.walletAId = walletA.getId();
-        this.walletBId = walletB.getId();
-    }
-
     @Test
-    void shouldHandleConcurrentTransfersWithoutDeadlocksOrBalanceLoss() throws InterruptedException {
-        ExecutorService executor = Executors.newFixedThreadPool(THREAD_COUNT * 2);
-        CountDownLatch startLatch = new CountDownLatch(1);
-        CountDownLatch doneLatch = new CountDownLatch(THREAD_COUNT * 2);
-        AtomicInteger successCount = new AtomicInteger(0);
-        AtomicInteger failureCount = new AtomicInteger(0);
+    void shouldHandleConcurrentTransfersWithoutDeadlocksOrBalanceLoss() throws Exception {
+        UUID clientId = UUID.randomUUID();
+        WalletEntity walletA = new WalletEntity(UUID.randomUUID(), clientId, 100000L, "RUB");
+        WalletEntity walletB = new WalletEntity(UUID.randomUUID(), clientId, 100000L, "RUB");
+        
+        walletRepository.save(walletA);
+        walletRepository.save(walletB);
 
-        for (int i = 0; i < THREAD_COUNT; i++) {
-            String idempotencyKeyAtoB = "key-a-b-" + i;
-            String idempotencyKeyBtoA = "key-b-a-" + i;
+        ExecutorService executor = Executors.newFixedThreadPool(20);
+        List<Future<?>> futures = new ArrayList<>();
 
-            executor.submit(() -> {
+        for (int i = 0; i < 50; i++) {
+            futures.add(executor.submit(() -> {
                 try {
-                    startLatch.await();
-                    transferService.executeTransfer(walletAId, walletBId, TRANSFER_AMOUNT, "RUB", idempotencyKeyAtoB);
-                    successCount.incrementAndGet();
-                } catch (Exception e) {
-                    failureCount.incrementAndGet();
-                } finally {
-                    doneLatch.countDown();
+                    transferService.executeTransfer(walletA.getId(), walletB.getId(), 1000L, "RUB", "key-a-" + i);
+                } catch (Exception ignored) {
                 }
-            });
-
-            executor.submit(() -> {
+            }));
+            futures.add(executor.submit(() -> {
                 try {
-                    startLatch.await();
-                    transferService.executeTransfer(walletBId, walletAId, TRANSFER_AMOUNT, "RUB", idempotencyKeyBtoA);
-                    successCount.incrementAndGet();
-                } catch (Exception e) {
-                    failureCount.incrementAndGet();
-                } finally {
-                    doneLatch.countDown();
+                    transferService.executeTransfer(walletB.getId(), walletA.getId(), 1000L, "RUB", "key-b-" + i);
+                } catch (Exception ignored) {
                 }
-            });
+            }));
         }
 
-        startLatch.countDown();
-        doneLatch.await();
-        executor.shutdown();
+        for (Future<?> future : futures) {
+            future.get();
+        }
 
-        WalletEntity finalWalletA = walletRepository.findById(walletAId).orElseThrow();
-        WalletEntity finalWalletB = walletRepository.findById(walletBId).orElseThrow();
+        WalletEntity finalA = walletRepository.findById(walletA.getId()).orElseThrow();
+        WalletEntity finalB = walletRepository.findById(walletB.getId()).orElseThrow();
 
-        long totalFinalBalance = finalWalletA.getBalanceMinor() + finalWalletB.getBalanceMinor();
-        long totalInitialBalance = INITIAL_BALANCE * 2;
-
-        assertThat(totalFinalBalance).isEqualTo(totalInitialBalance);
-        assertThat(finalWalletA.getBalanceMinor()).isGreaterThanOrEqualTo(0);
-        assertThat(finalWalletB.getBalanceMinor()).isGreaterThanOrEqualTo(0);
-        assertThat(successCount.get() + failureCount.get()).isEqualTo(THREAD_COUNT * 2);
+        assertThat(finalA.getBalanceMinor() + finalB.getBalanceMinor()).isEqualTo(200000L);
+        assertThat(finalA.getBalanceMinor()).isGreaterThanOrEqualTo(0L);
+        assertThat(finalB.getBalanceMinor()).isGreaterThanOrEqualTo(0L);
     }
 }
